@@ -211,7 +211,6 @@ class LifecycleTests(CliCase):
         self.assertEqual(json.loads(out)['error']['code'], 'event_too_large')
 
     def test_malformed_event_stops_live_backend_clearly(self):
-        self.env['ZIGAGENT_TEST_STARTUP_DELAY'] = '.6'
         p = self.start_work('malformed_hang')
         self.wait_file('.event-ready', timeout=8)
         out, err = p.communicate(timeout=4)

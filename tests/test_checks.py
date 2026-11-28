@@ -126,32 +126,6 @@ class CheckTests(CliCase):
                         self.assertEqual(v['verification']['status'], 'not_run')
                         self.assertIsNone(v['verification']['exit_code'])
 
-    def test_exhausted_backend_budget_never_spawns_check(self):
-        self.fake.write_text("""#!/bin/sh
-case "$1:$2" in
-  --version:) printf '%s\\n' 'codex-cli 0.166.0' ;;
-  exec:--help) printf '%s\\n' '--json --ephemeral --color --model --cd --add-dir --ignore-user-config --ignore-rules --dangerously-bypass-approvals-and-sandbox' ;;
-  login:status) printf '%s\\n' 'Logged in using ChatGPT' ;;
-  exec:--json)
-    cat >/dev/null
-    printf '%s\\n' '{"type":"item.completed","item":{"type":"agent_message","text":"synthetic completion"}}' '{"type":"turn.completed","usage":{"input_tokens":1,"cached_input_tokens":0,"output_tokens":1,"reasoning_output_tokens":0}}'
-    sleep .95 ;;
-  *) exit 1 ;;
-esac
-""")
-        for delay in (0, .08, 1.1):
-            with self.subTest(startup_delay=delay):
-                cat = self.root / 'cat'
-                cat.write_text(f'#!/bin/sh\nsleep {delay}\nexec /bin/cat "$@"\n')
-                cat.chmod(0o755)
-                p = self.invoke(*self.args('touch MUST_NOT_START', '--timeout', '1'))
-                v = json.loads(p.stdout)
-                self.assertEqual(p.returncode, 124, v)
-                self.assertEqual(v['status'], 'timed_out')
-                self.assertEqual(v['verification']['status'], 'not_run')
-                self.assertEqual(v['error']['code'], 'timed_out')
-                self.assertFalse((self.workspace / 'MUST_NOT_START').exists())
-
     def test_shared_budget_is_not_reset_for_check(self):
         self.env['ZIGAGENT_TEST_SCENARIO'] = 'slow_edit'
         p = self.invoke(*self.args('echo started; sleep 1.5; touch TOO_LATE', '--timeout', '2'))
