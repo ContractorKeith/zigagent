@@ -6,7 +6,6 @@ const backend = @import("backend.zig");
 const c = @cImport(@cInclude("fcntl.h"));
 
 fn writeAll(fd: std.posix.fd_t, bytes: []const u8, cancellable: bool) !void {
-    // Closed inherited descriptors are caller errors, not unreachable states.
     const flags = c.fcntl(fd, c.F_GETFL);
     if (flags < 0 or c.fcntl(fd, c.F_SETFL, flags | c.O_NONBLOCK) < 0) return error.OutputClosed;
     defer _ = c.fcntl(fd, c.F_SETFL, flags);
@@ -38,8 +37,6 @@ fn outputFailure(err: anyerror) noreturn {
 }
 
 fn writeResult(fd: std.posix.fd_t, bytes: []const u8, exit_code: u8) void {
-    // An already-cancelled run still gets its one bounded result. A new
-    // cancellation during other output stops delivery without a second envelope.
     writeAll(fd, bytes, exit_code != 130 and exit_code != 143) catch |err| outputFailure(err);
 }
 
@@ -87,7 +84,6 @@ pub fn main() void {
     const argv = std.process.argsAlloc(allocator) catch std.process.exit(1);
     const args = argv[1..];
     const json = cli.wantsJson(args);
-    // Only this environment key configures zigagent. Help/version ignore it.
     const env_model = std.process.getEnvVarOwned(allocator, "ZIGAGENT_MODEL") catch null;
     const opts = cli.parse(allocator, args, env_model) catch {
         var invalid: result.Result = .{ .@"error" = .{ .code = "usage_error", .message = "Invalid arguments; use zigagent --help or zigagent run --help." } };

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Synthetic backend only: no model, configuration, or credential-file access."""
 import json
 import os
 import signal
@@ -114,7 +113,6 @@ def main():
                       + ("time.sleep(.02)" if scenario == "owned_simultaneous" else "time.sleep(20)"))
         child = subprocess.Popen([sys.executable, "-c", child_code])
         Path(log + ".pids").write_text(json.dumps([os.getpid(), child.pid]))
-        # Ensure handlers are installed before signalling or exiting the leader.
         time.sleep(.1)
         Path(log + ".ready").write_text("ready")
         if scenario == "owned_hang":
@@ -151,7 +149,6 @@ def main():
         event("future.event", text="x" * 2000)
     else:
         if scenario == "saturation":
-            # More than pipe capacity, interleaved with stdout.
             for _ in range(64):
                 os.write(2, b"x" * 4096)
                 event("future.event", text="ignored")

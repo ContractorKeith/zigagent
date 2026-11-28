@@ -16,7 +16,7 @@ The helper temporarily overrides only `xcrun --sdk macosx --show-sdk-path`, dele
 
 ## Gate
 
-Run `bash scripts/accept.sh` with Zig 0.15.2 on PATH. The gate rejects other compiler versions, checks `zig fmt`, runs `zig build test`, builds `zig-out/bin/zigagent`, builds/validates the native ReleaseSmall archive, then runs Python unittest discovery against that release binary. Build/cache output stays on disk in the checkout (`.zig-cache`, `zig-out`). Python is maintainer tooling only. CI runs this exact command on native Ubuntu x86_64 and macOS arm64 hosts, with a checksum-verified official compiler. No model or credential access occurs.
+Run `bash scripts/accept.sh` with Zig 0.15.2 on PATH. The gate rejects other compiler versions, runs the comment ratchet (`scripts/lint-comments.py`), checks `zig fmt`, runs `zig build test`, builds `zig-out/bin/zigagent`, builds/validates the native ReleaseSmall archive, then runs Python unittest discovery against that release binary. Build/cache output stays on disk in the checkout (`.zig-cache`, `zig-out`). Python is maintainer tooling only. CI runs this exact command on native Ubuntu x86_64 and macOS arm64 hosts, with a checksum-verified official compiler. No model or credential access occurs.
 
 The local Linux compiler executable installed for M0 is:
 

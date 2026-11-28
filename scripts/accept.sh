@@ -9,6 +9,7 @@ if [[ "$(zig version)" != 0.15.2 ]]; then
   exit 1
 fi
 export ZIG_GLOBAL_CACHE_DIR="${ZIG_GLOBAL_CACHE_DIR:-$PWD/.zig-cache/global}"
+python3 scripts/lint-comments.py
 zig fmt --check build.zig src scripts/measure.zig
 zig build test --summary all
 zig build --summary all

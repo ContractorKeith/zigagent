@@ -1,4 +1,3 @@
-// Maintainer-only native launcher: avoid Python's pre-exec RSS floor in wait4.
 const std = @import("std");
 const c = @cImport({
     @cInclude("sys/types.h");
@@ -39,7 +38,6 @@ pub fn main() !void {
         if (observed == pid) break;
         if (observed < 0) return error.Wait;
         if (now() - start > 10_000_000_000) {
-            // This child remains unreaped, so its identifier cannot be recycled.
             _ = c.kill(pid, c.SIGKILL);
             _ = std.c.wait4(pid, &status, 0, &usage);
             return error.Timeout;

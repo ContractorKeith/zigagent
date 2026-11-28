@@ -1,4 +1,3 @@
-"""Release tooling at its command/process seam; all mutations use scratch copies."""
 import hashlib
 import io
 import json
@@ -265,3 +264,42 @@ class RunnerTests(unittest.TestCase):
         for flag in ("--help", "--version"):
             self.assertGreater(report["metrics"][flag]["median_ms"], 0)
             self.assertGreaterEqual(report["metrics"][flag]["peak_rss_bytes"], 0)
+
+
+class CommentRatchetTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(prefix="zigagent-comments-test-")
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        (self.root / "scripts").mkdir()
+        (self.root / "scripts/comment-baseline.json").write_text("{}\n")
+        (self.root / "a.zig").write_text('const s = "// not a comment";\n')
+        (self.root / "b.sh").write_text("#!/bin/sh\ncat <<'X'\n# heredoc text\nX\necho $#\n")
+        (self.root / "c.py").write_text('#!/usr/bin/env python3\nx = "# text"\n')
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+        subprocess.run(["git", "add", "-A"], cwd=self.root, check=True)
+
+    def lint(self, *extra):
+        return subprocess.run([sys.executable, str(ROOT / "scripts/lint-comments.py"),
+                               "--root", str(self.root), *extra], capture_output=True, timeout=15)
+
+    def test_new_comments_fail_but_strings_heredocs_and_shebangs_do_not(self):
+        self.assertEqual(self.lint().returncode, 0, self.lint().stderr)
+        (self.root / "a.zig").write_text('const s = "x"; // why\n')
+        (self.root / "c.py").write_text('def f():\n    """Doc."""\n')
+        result = self.lint()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(b"a.zig:1", result.stderr)
+        self.assertIn(b"c.py:2", result.stderr)
+        self.assertEqual(self.lint("--update").returncode, 1)
+
+    def test_baseline_only_ratchets_down(self):
+        (self.root / "a.zig").write_text("// one\n// two\nconst x = 1;\n")
+        baseline = self.root / "scripts/comment-baseline.json"
+        baseline.write_text('{"a.zig": 2}\n')
+        self.assertEqual(self.lint().returncode, 0)
+        (self.root / "a.zig").write_text("// one\nconst x = 1;\n")
+        self.assertIn(b"--update", self.lint().stderr)
+        self.assertEqual(self.lint("--update").returncode, 0)
+        self.assertEqual(json.loads(baseline.read_text()), {"a.zig": 1})
+        self.assertEqual(self.lint().returncode, 0)

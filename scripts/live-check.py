@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Explicit opt-in scratch fix/check; stdout is allowlisted evidence, never a transcript."""
 import argparse
 import hashlib
 import json
@@ -41,14 +40,12 @@ def main():
         parser.error("model must be nonempty and timeout must be 1..86400")
     binary = args.binary.resolve()
     backend = ROOT / "tests/fake_codex.py" if args.test_mode else Path(shutil.which("codex") or "/missing-codex")
-    # Never accept a caller workspace or cleanup target: this root is newly owned.
     scratch = Path(tempfile.mkdtemp(prefix="zigagent-live-"))
     workspace = scratch / "repo"
     workspace.mkdir()
     report = {"evidence": "synthetic" if args.test_mode else "live",
               "platform": platform.platform(), "machine": platform.machine(),
               "model": args.model, "scratch": str(scratch), "passed": False}
-    # Git directory/index/config overrides must never redirect fixture commands.
     env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
     env.update(GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1")
     if args.test_mode:
@@ -77,7 +74,6 @@ def main():
         git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
             "-c", "commit.gpgsign=false", "commit", "-qm", "fixture")
         before = git("rev-parse", "HEAD").strip()
-        # shlex quotes only our explicit caller-check shell command.
         check = f"{shlex.quote(sys.executable)} {shlex.quote(str(checker))}"
         prompt = ("Fix calculator.py so add(a, b) returns the sum for positive, negative "
                   "and zero inputs. Change only calculator.py. Do not commit. "
@@ -87,7 +83,6 @@ def main():
                                  "--json", "--no-input", "--timeout", str(args.timeout),
                                  "--check", check, prompt], env=env, capture_output=True,
                                 timeout=2 * args.timeout + 30)
-        # Discard summary/diagnostics/stderr even on failure. No raw backend data is saved.
         value = json.loads(result.stdout)
         if (not isinstance(value, dict) or
                 not isinstance(value.get("verification"), dict) or

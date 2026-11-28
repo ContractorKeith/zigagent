@@ -1,4 +1,3 @@
-"""Caller verification through the compiled CLI; synthetic scratch work only."""
 import json
 import os
 import shlex
@@ -128,8 +127,6 @@ class CheckTests(CliCase):
                         self.assertIsNone(v['verification']['exit_code'])
 
     def test_exhausted_backend_budget_never_spawns_check(self):
-        # Startup scheduling may exhaust the budget in the backend or at check
-        # handoff. Both must time out without launching the caller check.
         self.fake.write_text("""#!/bin/sh
 case "$1:$2" in
   --version:) printf '%s\\n' 'codex-cli 0.166.0' ;;
@@ -142,8 +139,6 @@ case "$1:$2" in
   *) exit 1 ;;
 esac
 """)
-        # Vary startup delay; scheduling decides which phase hits the deadline.
-        # No summary or phase-specific prose is guaranteed.
         for delay in (0, .08, 1.1):
             with self.subTest(startup_delay=delay):
                 cat = self.root / 'cat'
@@ -197,7 +192,6 @@ esac
                 p.wait()
             p.stdout.close()
             p.stderr.close()
-            # Never signal recorded child IDs; failed fixture survivors expire.
         self.addCleanup(cleanup)
         return p
 

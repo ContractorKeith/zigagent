@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Download the pinned official compiler; never change shared shell config.
 set -euo pipefail
 case "$(uname -s)-$(uname -m)" in
   Linux-x86_64)

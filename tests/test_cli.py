@@ -17,7 +17,7 @@ class ContractTests(CliCase):
 
     def test_help_and_version_without_backend(self):
         self.env["PATH"] = str(self.root)
-        self.env["ZIGAGENT_MODEL"] = "\udcff"  # ignored by help/version
+        self.env["ZIGAGENT_MODEL"] = "\udcff"
         for args, expected in [(("--help",), b"Usage:"), (("--version",), b"zigagent 0.1.0\n"),
                                (("run", "--help"), b"--codex"), (("login", "--help"), b"--login-timeout")]:
             with self.subTest(args=args):
@@ -61,7 +61,6 @@ class ContractTests(CliCase):
 
     def test_numeric_valid_bounds(self):
         for value in ("1", "86400"):
-            # Parsing boundaries must not require Python/backend startup within 1s.
             self.envelope(self.invoke("run", "--json", "--model", "m", "--timeout", value,
                                       "--login-timeout", value, "--codex", str(self.root / "absent"),
                                       "hello"), 3, "backend_missing")
@@ -200,7 +199,6 @@ class ContractTests(CliCase):
         self.assertNotIn(b"\x1b", p.stdout + p.stderr)
 
     def test_fake_backend_seam(self):
-        # Exercise the fixture directly as well as through zigagent.
         for args in [("--version",), ("login", "status"), ("exec", "quoted prompt")]:
             p = subprocess.run([str(self.fake), *args], env=self.env, cwd=self.root,
                                input=b"", capture_output=True, timeout=5)
