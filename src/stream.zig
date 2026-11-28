@@ -1,6 +1,5 @@
 const std = @import("std");
 
-// Fixed-capacity retention; input is always drained even after truncation.
 pub const Buffer = struct {
     bytes: []u8,
     len: usize = 0,
@@ -32,7 +31,6 @@ pub const Buffer = struct {
             self.len += data.len;
         }
     }
-    // Replace invalid bytes (including cut UTF-8 sequences) without growing output.
     pub fn text(self: *Buffer) []const u8 {
         var i: usize = 0;
         while (i < self.len) {
@@ -69,7 +67,6 @@ pub const Events = struct {
         }
     }
     pub fn finish(self: *Events) void {
-        // JSONL requires a newline, including on the final event.
         if (self.line.len != 0) self.protocol_error = true;
     }
     fn event(self: *Events) void {
@@ -110,8 +107,6 @@ pub const Events = struct {
                 self.protocol_error = true;
                 return;
             }
-            // Tool failures may recover; error items also carry nonfatal warnings.
-            // Final turn/exit status decides completion, not individual items.
             if (std.mem.eql(u8, item_type.string, "agent_message")) {
                 const text = field(item, "text") orelse {
                     self.protocol_error = true;
@@ -133,7 +128,6 @@ fn field(value: std.json.Value, key: []const u8) ?std.json.Value {
     return if (value == .object) value.object.get(key) else null;
 }
 
-// Pinned Codex completion schema; cache writes are optional with a zero default.
 fn validUsage(value: ?std.json.Value) bool {
     const usage = value orelse return false;
     for ([_][]const u8{ "input_tokens", "cached_input_tokens", "output_tokens", "reasoning_output_tokens" }) |name| {

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Build and validate native release archives; Python is maintainer tooling only."""
 import argparse
 from contextlib import contextmanager
 import gzip
@@ -21,7 +20,6 @@ MAX_MEMBER = 32 * 1024 * 1024
 
 @contextmanager
 def atomic_output(path):
-    """Replace the output entry, never write through an existing symlink."""
     path = Path(path)
     with tempfile.NamedTemporaryFile(dir=path.parent, prefix='.zigagent-', delete=False) as stream:
         temporary = Path(stream.name)
@@ -61,7 +59,6 @@ def sha256(path):
 
 
 def check_binary(data, target):
-    # Reject scripts and binaries for the other platform before executing anything.
     if target == "linux-x86_64":
         valid = (data[:7] == b"\x7fELF\x02\x01\x01" and
                  data[18:20] == b"\x3e\x00")
@@ -72,7 +69,6 @@ def check_binary(data, target):
 
 
 def validate(directory, targets):
-    """Check exact manifest and member set without trusting archive extraction paths."""
     directory = Path(directory)
     names = {archive_name(target): target for target in targets}
     entries = {}
@@ -89,8 +85,6 @@ def validate(directory, targets):
         archive = directory / name
         if archive.is_symlink() or sha256(archive) != entries[name]:
             raise ValueError("archive checksum mismatch or symlink")
-        # Tar stops at its end marker; drain gzip separately to validate its trailer.
-        # Bound expansion even for malformed archives with large trailing payloads.
         with gzip.open(archive, "rb") as compressed:
             expanded = 0
             for chunk in iter(lambda: compressed.read(1024 * 1024), b""):
@@ -137,7 +131,6 @@ def build(directory):
     directory.mkdir(parents=True, exist_ok=True)
     name = archive_name(target)
     prefix = name.removesuffix(".tar.gz")
-    # Normalize metadata and gzip time so identical inputs yield identical archives.
     with atomic_output(directory / name) as raw:
         with gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as compressed:
             with tarfile.open(fileobj=compressed, mode="w", format=tarfile.USTAR_FORMAT) as tar:

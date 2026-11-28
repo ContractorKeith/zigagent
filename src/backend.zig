@@ -31,9 +31,7 @@ pub fn run(a: std.mem.Allocator, opts: cli.Options, value: *Result) !u8 {
     const version = std.mem.trim(u8, probe.output.slice(), "\r\n");
     if (!probe.exit_zero or probe.output.truncated or !std.mem.eql(u8, version, "codex-cli 0.166.0")) return fail(value, "backend_incompatible", "Expected supported Codex version: codex-cli 0.166.0.", 3);
     value.backend.version = "0.166.0";
-    // Verify required capabilities before authentication or a task-bearing request.
     var help = try process.Capture.init(a, opts.output_limit);
-    // Help exceeds the normal probe cap; still a fixed finite input bound.
     help.output = try stream.Buffer.init(a, 65536);
     try process.run(a, &.{ opts.codex, "exec", "--help" }, null, &preflight, &help);
     diagnostics(value, &help);
@@ -59,13 +57,10 @@ pub fn run(a: std.mem.Allocator, opts: cli.Options, value: *Result) !u8 {
         .failed => return fail(value, "authentication_failed", "Unexpected Codex login status; ChatGPT authentication is required.", 4),
     }
     var execution = try process.Deadline.init(opts.timeout);
-    // Successful probe chatter is not a run diagnostic.
     value.diagnostics = .{};
     const workspace = try std.fs.cwd().realpathAlloc(a, opts.workspace);
-    // Retain directory identity if the backend renames or replaces its path.
     var workspace_dir = try std.fs.cwd().openDir(workspace, .{});
     defer workspace_dir.close();
-    // Child stdio setup must not overwrite a handle that reused fd 0 or 2.
     if (workspace_dir.fd < 3) {
         const moved = try std.posix.fcntl(workspace_dir.fd, c.F_DUPFD_CLOEXEC, 3);
         workspace_dir.close();
@@ -105,8 +100,6 @@ pub fn run(a: std.mem.Allocator, opts: cli.Options, value: *Result) !u8 {
     return 0;
 }
 
-// A started but interrupted check is failed with its observed exit (if any).
-// An exhausted deadline never spawns it and retains not_run.
 fn verification(value: *Result, capture: *process.Capture) void {
     if (!capture.started) return;
     value.verification.status = .failed;

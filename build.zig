@@ -1,8 +1,6 @@
 const std = @import("std");
 
 pub fn build(b: *std.Build) void {
-    // Use Zig's bundled glibc support rather than newer host startup objects
-    // whose relocations the pinned compiler cannot link (e.g. Arch .sframe).
     const native = @import("builtin");
     const target = b.standardTargetOptions(.{ .default_target = if (native.os.tag == .linux) .{
         .cpu_arch = native.cpu.arch,

@@ -1,4 +1,3 @@
-"""Compiled-process fixtures shared by black-box tests; all writes are disposable."""
 import json
 import os
 from pathlib import Path
@@ -38,7 +37,6 @@ class CliCase(unittest.TestCase):
     def envelope(self, completed, code=1, error="unimplemented"):
         self.assertEqual(completed.returncode, code, completed.stderr)
         self.assertEqual(completed.stderr, b"")
-        # json.loads rejects concatenated envelopes and any non-JSON chatter.
         value = json.loads(completed.stdout.decode("utf-8"))
         self.assertEqual(completed.stdout.count(b"\n"), 1)
         self.assertEqual(set(value), {"schema_version", "status", "summary", "verification",

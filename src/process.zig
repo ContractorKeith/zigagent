@@ -26,19 +26,15 @@ pub fn checkCancellation() !void {
 }
 pub fn checkCaller() !void {
     try checkCancellation();
-    // Darwin registers no kqueue filter for an empty event mask.
     var fds = [_]posix.pollfd{.{ .fd = 1, .events = posix.POLL.OUT, .revents = 0 }};
     _ = try posix.poll(&fds, 0);
     if (fds[0].revents & (posix.POLL.ERR | posix.POLL.HUP | posix.POLL.NVAL) != 0) return error.OutputClosed;
 }
 
-// ENXIO is the normal no-controlling-terminal case. std.posix.open treats
-// it as unexpected and prints a debug trace, so handle this OS boundary here.
 pub fn openTerminal(output_only: bool) !posix.fd_t {
     const flags: c_int = c.O_CLOEXEC | (if (output_only) c.O_WRONLY | c.O_NONBLOCK else c.O_RDWR);
     const fd = c.open("/dev/tty", flags);
     if (fd < 0) return error.NoTerminal;
-    // Never occupy a closed standard descriptor or leave CLOEXEC on login stdin.
     if (fd < 3) {
         const moved = c.fcntl(fd, c.F_DUPFD_CLOEXEC, @as(c_int, 3));
         posix.close(fd);
@@ -88,7 +84,6 @@ fn nonblocking(fd: posix.fd_t) !void {
 pub const Capture = struct {
     output: stream.Buffer,
     diagnostics: stream.Buffer,
-    // Auth/version recognition is independent of the caller's diagnostic limit.
     probe_stderr: stream.Buffer,
     events: ?*stream.Events = null,
     cwd_dir: ?std.fs.Dir = null,
@@ -113,17 +108,12 @@ pub const Capture = struct {
     }
 };
 
-// A dedicated group and nonblocking pipes bound every workload, including probes.
-// Observe exit with WNOWAIT: the unreaped leader pins its PID/group until
-// the final group signal, including descendants that closed inherited pipes.
 pub fn run(a: std.mem.Allocator, argv: []const []const u8, input: ?[]const u8, deadline: *Deadline, capture: *Capture) !void {
     try checkCaller();
     if (deadline.expired()) {
         capture.timed_out = true;
         return;
     }
-    // Zig Child's pipe setup assumes standard slots are occupied. Otherwise a
-    // CLOEXEC pipe may become fd 0 and survive dup2(0, 0) with CLOEXEC still set.
     const stdin_flags = c.fcntl(0, c.F_GETFD);
     const missing_stdin = stdin_flags < 0 and posix.errno(stdin_flags) == .BADF;
     if (stdin_flags < 0 and !missing_stdin) return error.DupFailed;
@@ -135,7 +125,6 @@ pub fn run(a: std.mem.Allocator, argv: []const []const u8, input: ?[]const u8, d
     child.stdin_behavior = if (capture.terminal != null) .Inherit else if (input != null) .Pipe else .Ignore;
     child.stdout_behavior = .Pipe;
     child.stderr_behavior = .Pipe;
-    // Prevent API-key environment overrides from changing the checked login mode.
     var env = try std.process.getEnvMap(a);
     defer env.deinit();
     if (capture.codex_environment) {
@@ -143,14 +132,11 @@ pub fn run(a: std.mem.Allocator, argv: []const []const u8, input: ?[]const u8, d
         env.remove("OPENAI_API_KEY");
     }
     child.env_map = &env;
-    // Environment/setup time also consumes the shared deadline.
     try checkCaller();
     if (deadline.expired()) {
         capture.timed_out = true;
         return;
     }
-    // Child has no arbitrary-fd stdin option. Restore caller stdin immediately
-    // after spawn; only official login inherits the controlling terminal.
     if (capture.terminal) |tty| {
         const saved = c.fcntl(0, c.F_DUPFD_CLOEXEC, @as(c_int, 3));
         if (saved < 0 and posix.errno(saved) != .BADF) return error.DupFailed;
@@ -164,7 +150,6 @@ pub fn run(a: std.mem.Allocator, argv: []const []const u8, input: ?[]const u8, d
     capture.started = true;
     const foreground = if (capture.terminal) |tty| c.tcgetpgrp(tty) else -1;
     if (capture.terminal) |tty| {
-        // Both sides establish the same group, closing the fork/setpgid race.
         _ = c.setpgid(child.id, child.id);
         _ = c.tcsetpgrp(tty, child.id);
         posix.kill(-child.id, posix.SIG.CONT) catch {};
@@ -180,7 +165,6 @@ pub fn run(a: std.mem.Allocator, argv: []const []const u8, input: ?[]const u8, d
     defer {
         if (!reaped) {
             signalGroup(child.id, posix.SIG.KILL);
-            // Error paths must also reap without an unbounded Child.wait().
             var cleanup_deadline = cleanup orelse (Deadline.init(2) catch unreachable);
             while (!cleanup_deadline.expired()) {
                 if (posix.waitpid(child.id, posix.W.NOHANG).pid != 0) break;
@@ -217,8 +201,6 @@ pub fn run(a: std.mem.Allocator, argv: []const []const u8, input: ?[]const u8, d
             }
         }
         if (cleanup) |*d| {
-            // Normal exit gets 100ms for ordinary descendants; cancellation and
-            // deadlines get one second. Never reap before the final group kill.
             const grace: u64 = if (leader_exited and stop_error == null and !capture.timed_out) 100 * std.time.ns_per_ms else std.time.ns_per_s;
             if (!killed and d.timer.read() >= grace) {
                 signalGroup(child.id, posix.SIG.KILL);
@@ -232,8 +214,6 @@ pub fn run(a: std.mem.Allocator, argv: []const []const u8, input: ?[]const u8, d
                     if (posix.W.IFEXITED(waited.status)) capture.exit_code = @intCast(posix.W.EXITSTATUS(waited.status));
                     if (posix.W.IFSIGNALED(waited.status)) capture.exit_signal = @intCast(posix.W.TERMSIG(waited.status));
                     try child.waitForSpawn();
-                    // Drain already buffered bytes below, but never wait on an
-                    // escaped pipe holder beyond this finite cleanup budget.
                 }
             }
             if (d.expired()) {
@@ -294,8 +274,6 @@ pub fn run(a: std.mem.Allocator, argv: []const []const u8, input: ?[]const u8, d
     if (capture.events) |events| events.finish();
 }
 
-// The unreaped leader pins both identifiers; also stop it if deadline/error
-// cleanup races the child's setpgid before exec.
 fn signalGroup(pid: posix.pid_t, sig: u8) void {
     posix.kill(-pid, sig) catch {};
     posix.kill(pid, sig) catch {};

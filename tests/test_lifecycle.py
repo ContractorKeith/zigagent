@@ -133,13 +133,10 @@ class LifecycleTests(CliCase):
             for pipe in (p.stdout, p.stderr):
                 if pipe and not pipe.closed:
                     pipe.close()
-            # Recorded backend PIDs may already be reaped/reused. Never signal
-            # them here; synthetic survivors self-exit within 20 seconds.
         self.addCleanup(cleanup)
         return p
 
     def assert_stopped(self, pid):
-        # Orphans can briefly be zombies until the host init reaps them.
         end = time.monotonic() + 2
         while time.monotonic() < end:
             try:
@@ -216,7 +213,6 @@ class LifecycleTests(CliCase):
     def test_malformed_event_stops_live_backend_clearly(self):
         self.env['ZIGAGENT_TEST_STARTUP_DELAY'] = '.6'
         p = self.start_work('malformed_hang')
-        # Measure protocol shutdown separately from four backend startups.
         self.wait_file('.event-ready', timeout=8)
         out, err = p.communicate(timeout=4)
         self.assertEqual(p.returncode, 1, (out, err))
@@ -307,7 +303,6 @@ class LifecycleTests(CliCase):
         self.assertNotIn(['login'], self.records())
 
     def test_login_budget_is_separate_from_execution(self):
-        # Login alone exceeds execution's budget; probe startups have room.
         self.env['ZIGAGENT_TEST_STARTUP_DELAY'] = '.4'
         self.env['ZIGAGENT_TEST_LOGIN_DELAY'] = '3.2'
         code, out, err, _ = self.terminal_run('login_slow', '--timeout', '3',

@@ -25,6 +25,7 @@ zig build test
 - Test the compiled binary against a fake Codex. Only explicit live release checks use the real login; never print/read credential contents.
 - Preserve edits on any failure. Do not retry an agent run automatically.
 - No worker delegation. Worker reports; orchestrator logs and merges.
+- No code comments or docstrings in .zig/.py/.sh: decisions go in docs/adr/. `scripts/lint-comments.py` (run by accept.sh) is a ratchet over `scripts/comment-baseline.json`; use the `delete-comment` skill to sweep.
 - Commits: <type>: <description>, ContractorKeith only; no AI attribution.
 
 ## Tracking

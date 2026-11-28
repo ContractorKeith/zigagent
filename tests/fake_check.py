@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Synthetic owned descendants, always self-expiring after 20 seconds."""
 import json
 import os
 from pathlib import Path

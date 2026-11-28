@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Select an installed SDK for pinned Zig, including its build runner.
 set -euo pipefail
 if [[ $# -eq 0 ]]; then
   echo 'usage: scripts/with-macos-sdk.sh COMMAND [ARG ...]' >&2

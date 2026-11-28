@@ -24,14 +24,12 @@ fn eq(a: []const u8, b: []const u8) bool {
     return std.mem.eql(u8, a, b);
 }
 
-// Preserve requested result mode/verification even on invalid arguments.
 fn wantsOption(args: []const []const u8, option: []const u8) bool {
     var i: usize = 1;
     while (i < args.len) : (i += 1) {
         const arg = args[i];
         if (eq(arg, "--")) break;
         if (eq(arg, option)) return true;
-        // Values are literal data, including a value named --json/--check.
         if (eq(arg, "--model") or eq(arg, "--workspace") or eq(arg, "--add-dir") or
             eq(arg, "--check") or eq(arg, "--timeout") or eq(arg, "--login-timeout") or
             eq(arg, "--output-limit") or eq(arg, "--event-limit") or eq(arg, "--codex")) i += 1;
@@ -39,7 +37,6 @@ fn wantsOption(args: []const []const u8, option: []const u8) bool {
     return false;
 }
 pub fn wantsJson(args: []const []const u8) bool {
-    // A malformed option value may itself be --json; preserve the error mode.
     for (args) |arg| {
         if (eq(arg, "--")) break;
         if (eq(arg, "--json")) return true;
@@ -130,7 +127,6 @@ pub fn parse(allocator: std.mem.Allocator, args: []const []const u8, env_model: 
 pub fn validatePaths(opts: Options) error{Usage}!void {
     if (opts.command != .run) return;
     try directory(opts.workspace);
-    // Relative context paths are relative to the caller, like --workspace.
     for (opts.add_dirs.items) |path| try directory(path);
 }
 

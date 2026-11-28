@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Measure the wrapper alone using wait4 per-child RSS; never launches Codex."""
 import argparse
 import json
 from pathlib import Path
@@ -28,14 +27,13 @@ def main():
     binary = args.binary.resolve()
     metrics = {}
     for flag in ("--version", "--help"):
-        sample(binary, flag)  # warm file cache; not a cold-start experiment
+        sample(binary, flag)
         values = [sample(binary, flag) for _ in range(args.samples)]
         times, rss = zip(*values)
         metrics[flag] = {"median_ms": statistics.median(times),
                          "p95_ms": sorted(times)[int((len(times) - 1) * .95)],
                          "max_ms": max(times), "peak_rss_bytes": max(rss)}
     size = binary.stat().st_size
-    # Generous finite alarms derived from both native hosts in docs/PERFORMANCE.md.
     enforced = args.enforce and (platform.system(), platform.machine()) in (
         ("Linux", "x86_64"), ("Darwin", "arm64"))
     passed = size <= 1024 * 1024 and all(m["p95_ms"] <= 50 and
