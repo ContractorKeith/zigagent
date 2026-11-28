@@ -19,9 +19,15 @@ pub const Options = struct {
     codex: []const u8 = "codex",
 };
 pub const ParseError = error{ Usage, OutOfMemory };
+const value_options = [_][]const u8{ "--model", "--workspace", "--add-dir", "--check", "--timeout", "--login-timeout", "--output-limit", "--event-limit", "--codex" };
 
 fn eq(a: []const u8, b: []const u8) bool {
     return std.mem.eql(u8, a, b);
+}
+
+fn takesValue(arg: []const u8) bool {
+    for (value_options) |option| if (eq(arg, option)) return true;
+    return false;
 }
 
 fn wantsOption(args: []const []const u8, option: []const u8) bool {
@@ -30,9 +36,7 @@ fn wantsOption(args: []const []const u8, option: []const u8) bool {
         const arg = args[i];
         if (eq(arg, "--")) break;
         if (eq(arg, option)) return true;
-        if (eq(arg, "--model") or eq(arg, "--workspace") or eq(arg, "--add-dir") or
-            eq(arg, "--check") or eq(arg, "--timeout") or eq(arg, "--login-timeout") or
-            eq(arg, "--output-limit") or eq(arg, "--event-limit") or eq(arg, "--codex")) i += 1;
+        if (takesValue(arg)) i += 1;
     }
     return false;
 }
@@ -84,7 +88,7 @@ pub fn parse(allocator: std.mem.Allocator, args: []const []const u8, env_model: 
         } else if (!positional and eq(arg, "--json") and opts.command == .run) {
             opts.json = true;
         } else if (!positional and std.mem.startsWith(u8, arg, "--")) {
-            if (i + 1 >= args.len) return error.Usage;
+            if (!takesValue(arg) or i + 1 >= args.len) return error.Usage;
             i += 1;
             const value = args[i];
             if (value.len == 0 or std.mem.startsWith(u8, value, "--")) return error.Usage;
@@ -136,7 +140,7 @@ fn directory(path: []const u8) error{Usage}!void {
 }
 
 pub const help =
-    \\zigagent — Codex supervisor (M3 caller verification)
+    \\zigagent — Codex supervisor
     \\Usage: zigagent run [options] [PROMPT|-]
     \\       zigagent login [--login-timeout SECONDS] [--no-input]
     \\       zigagent --help
@@ -191,6 +195,16 @@ test "defaults and model precedence" {
     const explicit = try parse(arena.allocator(), &.{ "run", "--model", "flag", "hello" }, "environment");
     try std.testing.expectEqualStrings("flag", explicit.model.?);
     try std.testing.expectError(error.Usage, parse(arena.allocator(), &.{"run"}, null));
+}
+
+test "value options come from one table" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    for (value_options) |option| {
+        _ = try parse(arena.allocator(), &.{ "run", "--model", "m", option, "1", "hello" }, null);
+        try std.testing.expect(!wantsOption(&.{ "run", option, "--json" }, "--json"));
+    }
+    try std.testing.expectError(error.Usage, parse(arena.allocator(), &.{ "run", "--model", "m", "--bogus", "1", "hello" }, null));
 }
 
 test "delimiter and repeated context paths" {

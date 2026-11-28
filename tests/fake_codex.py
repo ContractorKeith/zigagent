@@ -108,12 +108,17 @@ def main():
         def term(sig, frame):
             Path(log + ".term").write_text("TERM received")
         signal.signal(signal.SIGTERM, term)
+        ready_read, ready_write = os.pipe()
         child_code = ("import os,signal,time; signal.signal(signal.SIGTERM,signal.SIG_IGN); "
+                      + f"os.write({ready_write}, b'r'); os.close({ready_write}); "
                       + ("os.close(1); os.close(2); " if scenario == "owned_exit_closed" else "")
                       + ("time.sleep(.02)" if scenario == "owned_simultaneous" else "time.sleep(20)"))
-        child = subprocess.Popen([sys.executable, "-c", child_code])
+        child = subprocess.Popen([sys.executable, "-c", child_code], pass_fds=(ready_write,))
+        os.close(ready_write)
+        if os.read(ready_read, 1) != b"r":
+            return 1
+        os.close(ready_read)
         Path(log + ".pids").write_text(json.dumps([os.getpid(), child.pid]))
-        time.sleep(.1)
         Path(log + ".ready").write_text("ready")
         if scenario == "owned_hang":
             time.sleep(20)

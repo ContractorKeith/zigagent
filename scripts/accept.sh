@@ -17,4 +17,4 @@ export PYTHONDONTWRITEBYTECODE=1
 python3 scripts/package.py build
 zig build benchmark-tool --summary all
 python3 -m unittest discover -s tests -p 'test_*.py' -v
-printf 'accept: M4 prepared gate passed\n'
+printf 'accept: gate passed\n'

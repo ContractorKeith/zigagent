@@ -81,6 +81,9 @@ fn nonblocking(fd: posix.fd_t) !void {
     _ = try posix.fcntl(fd, posix.F.SETFL, flags | @as(u32, @bitCast(posix.O{ .NONBLOCK = true })));
 }
 
+pub const probe_output_limit = 4096;
+pub const help_output_limit = 65536;
+
 pub const Capture = struct {
     output: stream.Buffer,
     diagnostics: stream.Buffer,
@@ -99,10 +102,10 @@ pub const Capture = struct {
     exit_signal: ?u8 = null,
     exit_code: ?u8 = null,
 
-    pub fn init(a: std.mem.Allocator, output_limit: usize) !Capture {
+    pub fn init(a: std.mem.Allocator, output_capacity: usize, output_limit: usize) !Capture {
         return .{
-            .output = try stream.Buffer.init(a, 4096),
-            .probe_stderr = try stream.Buffer.init(a, 4096),
+            .output = try stream.Buffer.init(a, output_capacity),
+            .probe_stderr = try stream.Buffer.init(a, probe_output_limit),
             .diagnostics = try stream.Buffer.init(a, output_limit),
         };
     }
@@ -277,4 +280,14 @@ pub fn run(a: std.mem.Allocator, argv: []const []const u8, input: ?[]const u8, d
 fn signalGroup(pid: posix.pid_t, sig: u8) void {
     posix.kill(-pid, sig) catch {};
     posix.kill(pid, sig) catch {};
+}
+
+test "exhausted deadline never spawns the command" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var deadline = try Deadline.init(0);
+    var capture = try Capture.init(arena.allocator(), probe_output_limit, 64);
+    try run(arena.allocator(), &.{ "/bin/sh", "-c", "exit 0" }, null, &deadline, &capture);
+    try std.testing.expect(capture.timed_out);
+    try std.testing.expect(!capture.started);
 }

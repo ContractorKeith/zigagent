@@ -7,4 +7,5 @@ Tests drive the compiled binary against synthetic fixtures in scratch directorie
 - **A zombie counts as stopped.** Orphans can briefly be zombies until the host's init reaps them.
 - **One envelope.** `json.loads` on all of stdout rejects concatenated envelopes and any non-JSON chatter, so it doubles as the single-envelope assertion.
 - **Parse tests avoid backend startup.** Boundary-value parse tests use a missing `--codex` path, so a one-second timeout never depends on Python fixture startup.
-- Several deadline tests are still tuned to scheduling (#33), and the fake backend still waits on a fixed sleep for signal-handler readiness (#32).
+- **Readiness is a handshake, never a sleep.** The fake backend's owned child writes to a pipe after installing its `SIGTERM` handler, and the leader waits on that before reporting `.ready`.
+- **Deadline phases are tested deterministically.** The backend-phase timeout is a hanging backend in the failure matrix. The check-handoff phase is covered by Zig unit tests with an already-expired deadline, so no test loops over startup delays.

@@ -126,7 +126,9 @@ pub fn main() void {
 }
 
 test {
+    _ = @import("backend.zig");
     _ = @import("cli.zig");
+    _ = @import("process.zig");
     _ = @import("result.zig");
     _ = @import("stream.zig");
 }

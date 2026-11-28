@@ -24,15 +24,14 @@ pub fn run(a: std.mem.Allocator, opts: cli.Options, value: *Result) !u8 {
         }
     else
         opts.prompt.?;
-    var probe = try process.Capture.init(a, opts.output_limit);
+    var probe = try process.Capture.init(a, process.probe_output_limit, opts.output_limit);
     process.run(a, &.{ opts.codex, "--version" }, null, &preflight, &probe) catch |err| return launchFailure(value, err);
     diagnostics(value, &probe);
     if (probe.timed_out) return fail(value, "timed_out", "Backend preflight deadline exceeded.", 124);
     const version = std.mem.trim(u8, probe.output.slice(), "\r\n");
     if (!probe.exit_zero or probe.output.truncated or !std.mem.eql(u8, version, "codex-cli 0.166.0")) return fail(value, "backend_incompatible", "Expected supported Codex version: codex-cli 0.166.0.", 3);
     value.backend.version = "0.166.0";
-    var help = try process.Capture.init(a, opts.output_limit);
-    help.output = try stream.Buffer.init(a, 65536);
+    var help = try process.Capture.init(a, process.help_output_limit, opts.output_limit);
     try process.run(a, &.{ opts.codex, "exec", "--help" }, null, &preflight, &help);
     diagnostics(value, &help);
     if (help.timed_out) return fail(value, "timed_out", "Backend capability probe deadline exceeded.", 124);
@@ -44,7 +43,7 @@ pub fn run(a: std.mem.Allocator, opts: cli.Options, value: *Result) !u8 {
         }
         if (!help.exit_zero or help.output.truncated or !found) return fail(value, "backend_capability", "Codex lacks a required controlled-execution capability.", 3);
     }
-    var auth = try process.Capture.init(a, opts.output_limit);
+    var auth = try process.Capture.init(a, process.probe_output_limit, opts.output_limit);
     try process.run(a, &.{ opts.codex, "login", "status" }, null, &preflight, &auth);
     diagnostics(value, &auth);
     if (auth.timed_out) return fail(value, "timed_out", "Authentication probe deadline exceeded.", 124);
@@ -71,7 +70,7 @@ pub fn run(a: std.mem.Allocator, opts: cli.Options, value: *Result) !u8 {
     for (opts.add_dirs.items) |dir| try argv.appendSlice(a, &.{ "--add-dir", try std.fs.cwd().realpathAlloc(a, dir) });
     try argv.append(a, "-");
     var events = try stream.Events.init(a, opts.event_limit, opts.output_limit);
-    var capture = try process.Capture.init(a, opts.output_limit);
+    var capture = try process.Capture.init(a, process.probe_output_limit, opts.output_limit);
     capture.events = &events;
     try process.run(a, argv.items, prompt, &execution, &capture);
     diagnostics(value, &capture);
@@ -83,7 +82,7 @@ pub fn run(a: std.mem.Allocator, opts: cli.Options, value: *Result) !u8 {
     if (!capture.exit_zero or events.failed or capture.input_incomplete or capture.cleanup_incomplete) return fail(value, "backend_failed", "Backend exited unsuccessfully or emitted a failure; edits are preserved.", 1);
     if (!events.completed) return fail(value, "protocol_error", "Backend exited without a recognized completion event.", 1);
     if (opts.check) |command| {
-        var check = try process.Capture.init(a, opts.output_limit);
+        var check = try process.Capture.init(a, process.probe_output_limit, opts.output_limit);
         check.cwd_dir = workspace_dir;
         check.combined_output = true;
         check.codex_environment = false;
@@ -135,7 +134,7 @@ fn login(a: std.mem.Allocator, opts: cli.Options, value: *Result) !u8 {
     const output = try process.openTerminal(true);
     defer std.posix.close(output);
     var deadline = try process.Deadline.init(opts.login_timeout);
-    var capture = try process.Capture.init(a, opts.output_limit);
+    var capture = try process.Capture.init(a, process.probe_output_limit, opts.output_limit);
     capture.terminal = tty;
     capture.terminal_output = output;
     process.run(a, &.{ opts.codex, "login" }, null, &deadline, &capture) catch |err| return launchFailure(value, err);
@@ -143,7 +142,7 @@ fn login(a: std.mem.Allocator, opts: cli.Options, value: *Result) !u8 {
     if (capture.exit_signal == std.posix.SIG.INT or capture.exit_code == 130) return error.Interrupted;
     if (capture.exit_signal == std.posix.SIG.TERM or capture.exit_code == 143) return error.Terminated;
     if (!capture.exit_zero or capture.cleanup_incomplete) return fail(value, "authentication_failed", "Official Codex login failed.", 4);
-    var auth = try process.Capture.init(a, opts.output_limit);
+    var auth = try process.Capture.init(a, process.probe_output_limit, opts.output_limit);
     try process.run(a, &.{ opts.codex, "login", "status" }, null, &deadline, &auth);
     if (auth.timed_out) return fail(value, "timed_out", "Post-login authentication deadline exceeded.", 124);
     if (authState(&auth) != .ready) return fail(value, "authentication_failed", "Official login did not establish ChatGPT authentication.", 4);
@@ -152,4 +151,18 @@ fn login(a: std.mem.Allocator, opts: cli.Options, value: *Result) !u8 {
         value.summary = "ChatGPT login verified.";
     }
     return 0;
+}
+
+test "check handoff after an exhausted deadline stays not_run" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var value: Result = .{};
+    value.verification.status = .not_run;
+    var deadline = try process.Deadline.init(0);
+    var check = try process.Capture.init(arena.allocator(), process.probe_output_limit, 64);
+    try process.run(arena.allocator(), &.{ "/bin/sh", "-c", "exit 0" }, null, &deadline, &check);
+    verification(&value, &check);
+    try std.testing.expect(check.timed_out);
+    try std.testing.expectEqual(.not_run, value.verification.status);
+    try std.testing.expectEqual(null, value.verification.exit_code);
 }
